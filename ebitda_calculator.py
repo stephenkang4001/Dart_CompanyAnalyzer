@@ -6,9 +6,7 @@ EBITDA를 계산합니다.
 EBITDA = 영업이익 + 감가상각비 + 무형자산상각비
 """
 
-from __future__ import annotations
-
-from typing import Optional
+from typing import Dict, List, Optional, Tuple
 
 
 def _parse_amount(value: str) -> int:
@@ -26,11 +24,11 @@ def _parse_amount(value: str) -> int:
 
 
 def _find_account(
-    statements: list[dict],
+    statements: List[Dict],
     sj_div: str,
-    keywords: list[str],
+    keywords: List[str],
     amount_field: str = "thstrm_amount",
-) -> tuple[int, Optional[str]]:
+) -> Tuple[int, Optional[str]]:
     """재무제표에서 특정 계정과목을 찾아 금액을 반환합니다.
 
     Args:
@@ -54,11 +52,11 @@ def _find_account(
 
 
 def _find_all_accounts(
-    statements: list[dict],
+    statements: List[Dict],
     sj_div: str,
-    keywords: list[str],
+    keywords: List[str],
     amount_field: str = "thstrm_amount",
-) -> list[tuple[int, str]]:
+) -> List[Tuple[int, str]]:
     """재무제표에서 키워드에 해당하는 모든 계정과목을 찾습니다.
 
     Args:
@@ -83,7 +81,7 @@ def _find_all_accounts(
     return results
 
 
-def calculate_ebitda(statements: list[dict]) -> dict:
+def calculate_ebitda(statements: List[Dict]) -> Dict:
     """재무제표 데이터에서 EBITDA를 계산합니다.
 
     계산 방식:

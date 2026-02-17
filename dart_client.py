@@ -4,11 +4,9 @@
 기업 고유번호 조회, 재무제표 데이터를 가져오는 기능을 제공합니다.
 """
 
-from __future__ import annotations
-
 import io
 import zipfile
-from typing import Optional
+from typing import Dict, List, Optional
 
 import requests
 import xmltodict
@@ -32,7 +30,7 @@ class DartClient:
         resp.raise_for_status()
         return resp.json()
 
-    def load_corp_codes(self) -> list[dict]:
+    def load_corp_codes(self) -> List[Dict]:
         """전체 기업 고유번호 목록을 다운로드합니다.
 
         Returns:
@@ -54,7 +52,7 @@ class DartClient:
         self._corp_codes = corp_list
         return self._corp_codes
 
-    def find_corp_code(self, company_name: str) -> list[dict]:
+    def find_corp_code(self, company_name: str) -> List[Dict]:
         """기업명으로 고유번호를 검색합니다.
 
         Args:
@@ -71,7 +69,7 @@ class DartClient:
                 results.append(corp)
         return results
 
-    def find_corp_code_by_stock_code(self, stock_code: str) -> Optional[dict]:
+    def find_corp_code_by_stock_code(self, stock_code: str) -> Optional[Dict]:
         """종목코드(6자리)로 고유번호를 검색합니다.
 
         Args:
@@ -93,7 +91,7 @@ class DartClient:
         bsns_year: str,
         reprt_code: str = "11011",
         fs_div: str = "CFS",
-    ) -> list[dict]:
+    ) -> List[Dict]:
         """단일회사 전체 재무제표를 조회합니다.
 
         Args:
