@@ -5,6 +5,7 @@
 """
 
 import io
+import json
 import zipfile
 from typing import Dict, List, Optional
 
@@ -13,6 +14,16 @@ import xmltodict
 
 
 BASE_URL = "https://opendart.fss.or.kr/api"
+
+DART_ERROR_MESSAGES = {
+    "010": "등록되지 않은 인증키입니다. API 키를 확인하세요.",
+    "011": "사용할 수 없는 인증키입니다. 활성화 여부를 확인하세요.",
+    "012": "접근할 수 없는 IP입니다.",
+    "020": "요청 제한을 초과했습니다. 잠시 후 다시 시도하세요.",
+    "100": "필드의 부적절한 값입니다.",
+    "800": "시스템 점검 중입니다.",
+    "900": "정의되지 않은 오류입니다.",
+}
 
 
 class DartClient:
@@ -43,6 +54,33 @@ class DartClient:
         params = {"crtfc_key": self.api_key}
         resp = requests.get(url, params=params, timeout=60)
         resp.raise_for_status()
+
+        # API 오류 시 ZIP 대신 JSON/XML 에러 응답이 올 수 있음
+        content_type = resp.headers.get("Content-Type", "")
+        if "application/json" in content_type or not zipfile.is_zipfile(
+            io.BytesIO(resp.content)
+        ):
+            try:
+                error_data = resp.json()
+            except (json.JSONDecodeError, ValueError):
+                try:
+                    error_data = xmltodict.parse(resp.text).get("result", {})
+                except Exception:
+                    raise ValueError(
+                        "DART API에서 예상치 못한 응답을 받았습니다. "
+                        "API 키를 확인하세요."
+                    )
+            status = error_data.get("status", "unknown")
+            message = error_data.get("message", "")
+            hint = DART_ERROR_MESSAGES.get(status, "")
+            raise ValueError(
+                "DART API 오류 (status={status}): {message}"
+                "{hint_part}".format(
+                    status=status,
+                    message=message,
+                    hint_part=("\n  -> " + hint) if hint else "",
+                )
+            )
 
         zfile = zipfile.ZipFile(io.BytesIO(resp.content))
         xml_data = zfile.read("CORPCODE.xml").decode("utf-8")
