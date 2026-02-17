@@ -6,6 +6,10 @@ EBITDA를 계산합니다.
 EBITDA = 영업이익 + 감가상각비 + 무형자산상각비
 """
 
+from __future__ import annotations
+
+from typing import Optional
+
 
 def _parse_amount(value: str) -> int:
     """금액 문자열을 정수로 변환합니다.
@@ -26,7 +30,7 @@ def _find_account(
     sj_div: str,
     keywords: list[str],
     amount_field: str = "thstrm_amount",
-) -> tuple[int, str | None]:
+) -> tuple[int, Optional[str]]:
     """재무제표에서 특정 계정과목을 찾아 금액을 반환합니다.
 
     Args:

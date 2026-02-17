@@ -73,7 +73,7 @@ def search_company(client: DartClient) -> dict:
         # 상장사 우선 정렬 (stock_code가 있는 기업)
         results.sort(
             key=lambda x: (
-                x.get("stock_code", "").strip() == "" or x.get("stock_code") is None,
+                not bool(x.get("stock_code") and x["stock_code"].strip()),
                 x.get("corp_name", ""),
             )
         )
@@ -82,7 +82,7 @@ def search_company(client: DartClient) -> dict:
         display = results[:20]
         table_data = []
         for i, corp in enumerate(display, 1):
-            stock = corp.get("stock_code", "").strip()
+            stock = (corp.get("stock_code") or "").strip()
             stock_display = stock if stock else "-"
             table_data.append([i, corp["corp_name"], corp["corp_code"], stock_display])
 

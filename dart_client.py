@@ -4,8 +4,12 @@
 기업 고유번호 조회, 재무제표 데이터를 가져오는 기능을 제공합니다.
 """
 
+from __future__ import annotations
+
 import io
 import zipfile
+from typing import Optional
+
 import requests
 import xmltodict
 
@@ -67,7 +71,7 @@ class DartClient:
                 results.append(corp)
         return results
 
-    def find_corp_code_by_stock_code(self, stock_code: str) -> dict | None:
+    def find_corp_code_by_stock_code(self, stock_code: str) -> Optional[dict]:
         """종목코드(6자리)로 고유번호를 검색합니다.
 
         Args:
@@ -78,7 +82,8 @@ class DartClient:
         """
         corp_list = self.load_corp_codes()
         for corp in corp_list:
-            if corp.get("stock_code") == stock_code:
+            sc = corp.get("stock_code")
+            if sc and sc.strip() == stock_code:
                 return corp
         return None
 
