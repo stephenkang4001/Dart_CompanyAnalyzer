@@ -13,6 +13,7 @@ EBITDA = 영업이익 + 감가상각비 + 무형자산상각비
 
 import os
 import sys
+from typing import Tuple
 
 from dotenv import load_dotenv
 from tabulate import tabulate
@@ -107,7 +108,7 @@ def search_company(client: DartClient) -> dict:
             print("  올바른 번호를 입력하세요.")
 
 
-def select_report_type() -> tuple[str, str]:
+def select_report_type() -> Tuple[str, str]:
     """보고서 종류를 선택합니다."""
     print("\n보고서 종류를 선택하세요:")
     print("  1. 사업보고서 (연간)")
