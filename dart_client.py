@@ -2,6 +2,7 @@
 
 금융감독원 전자공시시스템(DART) Open API를 통해
 기업 고유번호 조회, 재무제표 데이터를 가져오는 기능을 제공합니다.
+Updated : KSW
 """
 
 import io
