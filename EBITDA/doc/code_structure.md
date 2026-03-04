@@ -13,15 +13,20 @@ EBITDA = 영업이익 + 감가상각비 + 무형자산상각비
 ## 파일 구성
 
 ```
-Dart_CompanyAnalyzer/
+EBITDA/
 ├── main.py              # 진입점 및 사용자 인터페이스
-├── dart_client.py       # Open DART API 통신 계층
+├── corp_loader.py       # 로컬 XML 파일에서 기업 목록 로드
+├── dart_client.py       # Open DART API 통신 계층 (재무제표 조회)
 ├── ebitda_calculator.py # EBITDA 계산 및 리포트 포맷
 ├── requirements.txt     # 의존성 패키지
 ├── .env.example         # 환경변수 예시
+├── data/
+│   └── CORPCODE.xml     # DART에서 내려받은 기업 목록 XML (직접 준비 필요)
 └── doc/
     └── code_structure.md
 ```
+
+> `data/CORPCODE.xml`은 DART `corpCode.xml` API로 내려받은 ZIP 파일에서 추출하여 배치합니다.
 
 ---
 
@@ -35,8 +40,9 @@ Dart_CompanyAnalyzer/
 
 | 함수 | 역할 |
 |---|---|
-| `get_api_key()` | `.env` 또는 환경변수에서 `DART_API_KEY` 로드. 없으면 안내 출력 후 종료 |
-| `search_company(client)` | 기업명 또는 6자리 종목코드로 검색 → 사용자가 목록에서 선택 |
+| `get_api_key()` | `.env` 또는 환경변수에서 `DART_API_KEY` 로드 |
+| `get_corp_xml_path()` | `CORP_XML_PATH` 환경변수 또는 기본값(`data/CORPCODE.xml`) 반환 |
+| `search_company(loader)` | 기업명 또는 6자리 종목코드로 검색 → 사용자가 목록에서 선택 |
 | `select_report_type()` | 사업보고서 / 반기 / 분기 선택 → `(reprt_code, 보고서명)` 반환 |
 | `select_fs_div()` | 연결(CFS) / 개별(OFS) 재무제표 선택 |
 | `main()` | 위 함수들을 순서대로 호출하는 메인 루프. CFS 실패 시 OFS 자동 재시도 |
@@ -46,9 +52,9 @@ Dart_CompanyAnalyzer/
 ```
 main()
   └─ get_api_key()
-  └─ DartClient.load_corp_codes()       # 기업 목록 선다운로드
+  └─ CorpLoader.load()                  # 로컬 XML에서 기업 목록 로드
   └─ [루프]
-       ├─ search_company()              # 기업 선택
+       ├─ search_company(loader)        # 기업 선택
        ├─ 사업연도 입력
        ├─ select_report_type()
        ├─ select_fs_div()
@@ -59,16 +65,47 @@ main()
 
 ---
 
+### `corp_loader.py` — 기업 목록 로더
+
+로컬 `CORPCODE.xml` 파일을 읽어 기업 목록을 제공합니다. DART API 호출 없이 동작합니다.
+
+**`CorpLoader` 클래스**
+
+```python
+CorpLoader(xml_path: str)
+```
+
+| 메서드 | 반환 | 설명 |
+|---|---|---|
+| `load()` | `List[Dict]` | XML 파일을 읽어 기업 목록 반환. 결과를 내부 캐싱 |
+| `find_by_name(company_name)` | `List[Dict]` | 기업명 부분 일치 검색 |
+| `find_by_stock_code(stock_code)` | `Optional[Dict]` | 6자리 종목코드로 단일 기업 검색 |
+
+**지원 XML 형식 (DART 원본)**
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<result>
+  <list>
+    <corp_code>00126380</corp_code>
+    <corp_name>삼성전자</corp_name>
+    <stock_code>005930</stock_code>
+    <modify_date>20231231</modify_date>
+  </list>
+</result>
+```
+
+**CORPCODE.xml 준비 방법**
+
+1. [Open DART](https://opendart.fss.or.kr) → 개발 가이드 → 공시정보 → 고유번호
+2. `GET https://opendart.fss.or.kr/api/corpCode.xml?crtfc_key=YOUR_KEY` 호출
+3. 응답 ZIP 파일 내 `CORPCODE.xml` 추출 → `EBITDA/data/CORPCODE.xml`에 저장
+
+---
+
 ### `dart_client.py` — DART API 클라이언트
 
-DART API와의 모든 HTTP 통신을 담당합니다. 외부 의존성: `requests`, `xmltodict`.
-
-**상수**
-
-| 이름 | 값 | 설명 |
-|---|---|---|
-| `BASE_URL` | `https://opendart.fss.or.kr/api` | API 기본 URL |
-| `DART_ERROR_MESSAGES` | `dict` | 에러 코드별 한국어 안내 메시지 |
+DART API와의 HTTP 통신을 담당합니다. 재무제표 조회만 처리하며, 기업 목록 조회는 `corp_loader.py`가 담당합니다. 외부 의존성: `requests`.
 
 **`DartClient` 클래스**
 
@@ -79,24 +116,8 @@ DartClient(api_key: str)
 | 메서드 | 반환 | 설명 |
 |---|---|---|
 | `_get(endpoint, params)` | `dict` | JSON 응답 API 공통 호출 내부 메서드 |
-| `load_corp_codes()` | `List[Dict]` | 전체 기업 고유번호 ZIP 다운로드 및 XML 파싱. 결과를 `_corp_codes`에 캐싱 |
-| `find_corp_code(company_name)` | `List[Dict]` | 기업명 부분 일치 검색 |
-| `find_corp_code_by_stock_code(stock_code)` | `Optional[Dict]` | 6자리 종목코드로 단일 기업 검색 |
 | `get_full_financial_statements(corp_code, bsns_year, reprt_code, fs_div)` | `List[Dict]` | `fnlttSinglAcntAll` 엔드포인트로 전체 재무제표 조회 |
 | `get_company_info(corp_code)` | `dict` | `company` 엔드포인트로 기업개황 조회 |
-
-**에러 처리 (`load_corp_codes`)**
-
-DART API는 인증 실패 시 ZIP 대신 JSON 또는 XML 에러를 반환합니다.
-`zipfile.is_zipfile()`로 응답을 먼저 검사한 후, ZIP이 아닌 경우 JSON → XML 순으로 파싱해 에러 코드와 메시지를 사용자에게 표시합니다.
-
-```
-응답 수신
-  └─ is_zipfile? → No → JSON 파싱 시도
-                        └─ 실패 → XML 파싱 시도
-                                  └─ 실패 → 일반 오류 메시지
-                  → Yes → ZIP 압축 해제 → CORPCODE.xml 파싱
-```
 
 ---
 
@@ -163,11 +184,12 @@ DART API는 인증 실패 시 ZIP 대신 JSON 또는 XML 에러를 반환합니�
 
 ## 환경변수
 
-| 변수 | 필수 | 설명 |
-|---|---|---|
-| `DART_API_KEY` | 필수 | [Open DART](https://opendart.fss.or.kr) 에서 발급받은 API 인증키 |
+| 변수 | 필수 | 기본값 | 설명 |
+|---|---|---|---|
+| `DART_API_KEY` | 필수 | - | [Open DART](https://opendart.fss.or.kr) 에서 발급받은 API 인증키 |
+| `CORP_XML_PATH` | 선택 | `data/CORPCODE.xml` | 기업 목록 XML 파일 경로 |
 
-`.env` 파일 또는 `export DART_API_KEY=...`으로 설정합니다.
+`.env` 파일 또는 `export` 명령으로 설정합니다.
 
 ---
 
@@ -175,7 +197,7 @@ DART API는 인증 실패 시 ZIP 대신 JSON 또는 XML 에러를 반환합니�
 
 | 엔드포인트 | 설명 |
 |---|---|
-| `GET /corpCode.xml` | 전체 기업 고유번호 (ZIP+XML) |
+| `GET /corpCode.xml` | 전체 기업 고유번호 (ZIP+XML) — 직접 사용 안 함, 파일 준비용 |
 | `GET /fnlttSinglAcntAll.json` | 단일회사 전체 재무제표 |
 | `GET /company.json` | 기업개황 |
 

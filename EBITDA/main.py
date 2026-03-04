@@ -5,8 +5,10 @@
     python main.py
 
 환경변수:
-    DART_API_KEY: Open DART API 인증키 (필수)
-                  https://opendart.fss.or.kr 에서 발급 가능
+    DART_API_KEY:  Open DART API 인증키 (필수)
+                   https://opendart.fss.or.kr 에서 발급 가능
+    CORP_XML_PATH: 기업 목록 XML 파일 경로 (기본값: data/CORPCODE.xml)
+                   DART corpCode.xml API에서 내려받은 ZIP의 CORPCODE.xml을 사용
 
 EBITDA = 영업이익 + 감가상각비 + 무형자산상각비
 """
@@ -18,6 +20,7 @@ from typing import Tuple
 from dotenv import load_dotenv
 from tabulate import tabulate
 
+from corp_loader import CorpLoader
 from dart_client import DartClient
 from ebitda_calculator import calculate_ebitda, format_ebitda_report
 
@@ -28,6 +31,8 @@ REPRT_CODE_MAP = {
     "3": ("11013", "1분기보고서"),
     "4": ("11014", "3분기보고서"),
 }
+
+DEFAULT_CORP_XML_PATH = "data/CORPCODE.xml"
 
 
 def get_api_key() -> str:
@@ -46,7 +51,12 @@ def get_api_key() -> str:
     return api_key
 
 
-def search_company(client: DartClient) -> dict:
+def get_corp_xml_path() -> str:
+    """환경변수 또는 기본값에서 기업 XML 파일 경로를 가져옵니다."""
+    return os.environ.get("CORP_XML_PATH", "").strip() or DEFAULT_CORP_XML_PATH
+
+
+def search_company(loader: CorpLoader) -> dict:
     """기업을 검색하고 사용자가 선택한 기업 정보를 반환합니다."""
     while True:
         query = input("\n기업명 또는 종목코드(6자리)를 입력하세요: ").strip()
@@ -56,7 +66,7 @@ def search_company(client: DartClient) -> dict:
         # 종목코드 입력 여부 판별 (숫자 6자리)
         if query.isdigit() and len(query) == 6:
             print(f"\n종목코드 '{query}'로 검색 중...")
-            corp = client.find_corp_code_by_stock_code(query)
+            corp = loader.find_by_stock_code(query)
             if corp:
                 print(f"  -> {corp['corp_name']} (고유번호: {corp['corp_code']})")
                 return corp
@@ -65,7 +75,7 @@ def search_company(client: DartClient) -> dict:
                 continue
 
         print(f"\n'{query}' 검색 중...")
-        results = client.find_corp_code(query)
+        results = loader.find_by_name(query)
 
         if not results:
             print("  검색 결과가 없습니다. 다시 시도하세요.")
@@ -146,19 +156,22 @@ def main():
     print("=" * 60)
 
     api_key = get_api_key()
-    client = DartClient(api_key)
+    xml_path = get_corp_xml_path()
 
-    print("\n기업 고유번호 데이터를 다운로드 중...")
+    print(f"\n기업 목록 파일 로드 중... ({xml_path})")
     try:
-        client.load_corp_codes()
-        print("  완료!")
+        loader = CorpLoader(xml_path)
+        corp_list = loader.load()
+        print(f"  완료! ({len(corp_list):,}개 기업)")
     except Exception as e:
-        print(f"오류: 기업 데이터 다운로드 실패 - {e}")
+        print(f"오류: 기업 목록 로드 실패 - {e}")
         sys.exit(1)
+
+    client = DartClient(api_key)
 
     while True:
         # 1. 기업 선택
-        corp = search_company(client)
+        corp = search_company(loader)
         corp_code = corp["corp_code"]
         corp_name = corp["corp_name"]
 
